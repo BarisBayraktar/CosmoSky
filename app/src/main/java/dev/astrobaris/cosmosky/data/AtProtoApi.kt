@@ -215,11 +215,15 @@ class AtProtoApi(
         filter: String = "posts_no_replies",
         limit: Int = 30,
         cursor: String? = null,
+        includePins: Boolean = filter == "posts_no_replies",
     ): Timeline = executePdsGet(
         xrpcPath = "/xrpc/app.bsky.feed.getAuthorFeed",
         params = buildList {
             add("actor" to actor)
             add("filter" to filter)
+            if (includePins) {
+                add("includePins" to "true")
+            }
             add("limit" to limit.coerceIn(1, 100).toString())
             cursor?.takeIf { it.isNotBlank() }?.let { add("cursor" to it) }
         },
@@ -517,6 +521,90 @@ class AtProtoApi(
         executePdsPostNoBody("/xrpc/com.atproto.repo.putRecord", payload)
     }
 
+    suspend fun createProfileLink(url: String, title: String): CreateRecordResponse {
+        val session = oauthClient.getValidSession()
+        val safeUrl = sanitizeWebUrl(url)
+            ?: throw AtProtoApiException(400, "invalid_url", "Profile link must be a valid http(s) URL.")
+        val record = buildJsonObject {
+            put("\$type", "app.bsky.actor.link")
+            put("url", safeUrl)
+            put("title", title.trim())
+            put("createdAt", Instant.now().toString())
+        }
+        val payload = buildJsonObject {
+            put("repo", session.did)
+            put("collection", "app.bsky.actor.link")
+            put("record", record)
+        }
+        return executePdsPost("/xrpc/com.atproto.repo.createRecord", payload)
+    }
+
+    suspend fun updateProfileLink(uri: String, url: String, title: String) {
+        val session = oauthClient.getValidSession()
+        val safeUrl = sanitizeWebUrl(url)
+            ?: throw AtProtoApiException(400, "invalid_url", "Profile link must be a valid http(s) URL.")
+        if (!isValidAtUri(uri)) {
+            throw AtProtoApiException(400, "invalid_uri", "Invalid AT URI for profile link.")
+        }
+        val parts = uri.removePrefix("at://").split('/')
+        val collection = parts[1]
+        val rkey = parts[2]
+        val existing = runCatching {
+            executePdsGet<GetRecordResponse>(
+                xrpcPath = "/xrpc/com.atproto.repo.getRecord",
+                params = listOf(
+                    "repo" to session.did,
+                    "collection" to collection,
+                    "rkey" to rkey,
+                ),
+            )
+        }.getOrNull()
+
+        val mergedRecord = buildJsonObject {
+            existing?.value?.forEach { (k, v) ->
+                if (k !in setOf("url", "title", "\$type")) {
+                    put(k, v)
+                }
+            }
+            put("\$type", "app.bsky.actor.link")
+            put("url", safeUrl)
+            put("title", title.trim())
+            if (existing?.value?.containsKey("createdAt") != true) {
+                put("createdAt", Instant.now().toString())
+            }
+        }
+        val payload = buildJsonObject {
+            put("repo", session.did)
+            put("collection", collection)
+            put("rkey", rkey)
+            put("record", mergedRecord)
+            existing?.cid?.let { put("swapRecord", it) }
+        }
+        executePdsPostNoBody("/xrpc/com.atproto.repo.putRecord", payload)
+    }
+
+    suspend fun putActivitySubscription(
+        subjectDid: String,
+        post: Boolean,
+        reply: Boolean,
+    ): PutActivitySubscriptionResponse {
+        val payload = buildJsonObject {
+            put("subject", subjectDid)
+            put(
+                "activitySubscription",
+                buildJsonObject {
+                    put("post", post)
+                    put("reply", reply)
+                },
+            )
+        }
+        return executePdsPost(
+            xrpcPath = "/xrpc/app.bsky.notification.putActivitySubscription",
+            body = payload,
+            proxyHeader = PermissionManager.BSKY_APPVIEW_AUDIENCE,
+        )
+    }
+
     suspend fun likePost(uri: String, cid: String): CreateRecordResponse {
         val session = oauthClient.getValidSession()
         val payload = buildJsonObject {
@@ -649,6 +737,13 @@ class AtProtoApi(
             proxyHeader = PermissionManager.BSKY_CHAT_AUDIENCE,
         )
     }
+
+    suspend fun getConvoForMembers(memberDids: List<String>): GetConvoResponse =
+        executePdsGet(
+            xrpcPath = "/xrpc/chat.bsky.convo.getConvoForMembers",
+            params = memberDids.distinct().map { "members" to it },
+            proxyHeader = PermissionManager.BSKY_CHAT_AUDIENCE,
+        )
 
     // --- DPoP-bound PDS Execution Core ---
 

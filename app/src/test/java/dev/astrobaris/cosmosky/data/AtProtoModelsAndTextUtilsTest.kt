@@ -220,4 +220,35 @@ class AtProtoModelsAndTextUtilsTest {
         assertTrue(AtProtoOAuthClient.isTransientNetworkError(dnsFailure))
         assertFalse(AtProtoOAuthClient.isTransientNetworkError(OAuthSessionExpiredException("invalid_grant")))
     }
+
+    @Test
+    fun `deserializes app bsky actor link profile links with title, icon, and safe URL validation`() {
+        val profileJson = """
+            {
+              "did": "did:plc:4nu4ngd5cknn4n5xpz5zivej",
+              "handle": "astrobaris.bsky.social",
+              "displayName": "Barış Bayraktar",
+              "description": "Mastodon: https://scicomm.xyz/@astrobaris",
+              "links": [
+                {
+                  "uri": "at://did:plc:4nu4ngd5cknn4n5xpz5zivej/app.bsky.actor.link/3n3rqhexmf625",
+                  "cid": "bafyreig32yi7",
+                  "url": "https://astrobaris.codeberg.page/",
+                  "title": "Personal website",
+                  "icon": "https://cdn.bsky.app/img/avatar/plain/did:plc:4nu4ngd5cknn4n5xpz5zivej/icon"
+                },
+                {
+                  "url": "javascript:alert(1)",
+                  "title": "Evil"
+                }
+              ]
+            }
+        """.trimIndent()
+        val profile = json.decodeFromString<Profile>(profileJson)
+        assertEquals(2, profile.links.size)
+        assertEquals("Personal website", profile.links[0].displayTitle)
+        assertEquals("https://astrobaris.codeberg.page/", profile.links[0].safeUrl)
+        assertEquals("https://cdn.bsky.app/img/avatar/plain/did:plc:4nu4ngd5cknn4n5xpz5zivej/icon", profile.links[0].safeIconUrl)
+        assertEquals(null, profile.links[1].safeUrl)
+    }
 }

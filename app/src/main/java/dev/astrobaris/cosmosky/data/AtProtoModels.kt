@@ -25,13 +25,56 @@ data class ContentLabel(
 )
 
 @Serializable
+data class ActivitySubscription(
+    val post: Boolean = false,
+    val reply: Boolean = false,
+) {
+    val isSubscribed: Boolean
+        get() = post || reply
+}
+
+@Serializable
+data class ProfileAssociatedActivitySubscription(
+    val allowSubscriptions: String? = null,
+)
+
+@Serializable
+data class ProfileAssociated(
+    val lists: Int? = null,
+    val feedgens: Int? = null,
+    val starterPacks: Int? = null,
+    val activitySubscription: ProfileAssociatedActivitySubscription? = null,
+)
+
+@Serializable
 data class ProfileViewer(
     val muted: Boolean = false,
     val blockedBy: Boolean = false,
     val blocking: String? = null,
     val following: String? = null,
     val followedBy: String? = null,
+    val activitySubscription: ActivitySubscription? = null,
 )
+
+@Serializable
+data class ProfileLink(
+    val uri: String = "",
+    val cid: String = "",
+    val url: String = "",
+    val title: String? = null,
+    val icon: String? = null,
+) {
+    val safeUrl: String?
+        get() = sanitizeWebUrl(url)
+
+    val safeIconUrl: String?
+        get() = sanitizeHttpsUrl(icon)
+
+    val displayTitle: String
+        get() = title?.trim()?.takeIf { it.isNotEmpty() }
+            ?: safeUrl?.removePrefix("https://")?.removePrefix("http://")?.removePrefix("www.")?.substringBefore('/')
+            ?: url
+}
 
 @Serializable
 data class Profile(
@@ -46,8 +89,10 @@ data class Profile(
     val postsCount: Int? = null,
     val indexedAt: String? = null,
     val pinnedPost: StrongRef? = null,
+    val associated: ProfileAssociated? = null,
     val viewer: ProfileViewer? = null,
     val labels: List<ContentLabel> = emptyList(),
+    val links: List<ProfileLink> = emptyList(),
 ) {
     val label: String
         get() = displayName?.trim()?.takeIf { it.isNotEmpty() } ?: "@$handle"
@@ -559,6 +604,17 @@ data class ConvoView(
 data class ConvoListResponse(
     val convos: List<ConvoView> = emptyList(),
     val cursor: String? = null,
+)
+
+@Serializable
+data class GetConvoResponse(
+    val convo: ConvoView,
+)
+
+@Serializable
+data class PutActivitySubscriptionResponse(
+    val subject: String = "",
+    val activitySubscription: ActivitySubscription? = null,
 )
 
 @Serializable

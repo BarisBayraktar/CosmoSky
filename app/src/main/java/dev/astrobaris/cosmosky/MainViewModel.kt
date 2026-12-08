@@ -8,6 +8,7 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import dev.astrobaris.cosmosky.data.ActivitySubscription
 import dev.astrobaris.cosmosky.data.AppearancePreferences
 import dev.astrobaris.cosmosky.data.AtProtoApiException
 import dev.astrobaris.cosmosky.data.AtProtoTextUtils
@@ -33,6 +34,7 @@ import dev.astrobaris.cosmosky.data.UploadedPostVideo
 import dev.astrobaris.cosmosky.data.extractSavedFeedOrder
 import dev.astrobaris.cosmosky.data.extractUserInterests
 import dev.astrobaris.cosmosky.data.isPostAtUri
+import dev.astrobaris.cosmosky.data.sanitizeWebUrl
 import dev.astrobaris.cosmosky.notifications.NotificationWorker
 import dev.astrobaris.cosmosky.notifications.UnifiedPushManager
 import dev.astrobaris.cosmosky.oauth.AtProtoOAuthClient
@@ -46,6 +48,7 @@ import dev.astrobaris.cosmosky.ui.screens.ComposerImageAttachment
 import dev.astrobaris.cosmosky.ui.screens.ComposerState
 import dev.astrobaris.cosmosky.ui.screens.ComposerVideoAttachment
 import dev.astrobaris.cosmosky.ui.screens.EditProfileState
+import dev.astrobaris.cosmosky.ui.screens.EditableProfileLink
 import dev.astrobaris.cosmosky.ui.screens.ProfileFeedTab
 import dev.astrobaris.cosmosky.ui.screens.ProfileUiState
 import dev.astrobaris.cosmosky.ui.screens.SearchUiState
@@ -102,6 +105,7 @@ sealed interface PendingCapabilityAction {
     data class ToggleRepost(val post: PostView) : PendingCapabilityAction
     data class DeletePost(val post: PostView) : PendingCapabilityAction
     data class ToggleFollow(val profile: Profile) : PendingCapabilityAction
+    data class StartDirectMessage(val profile: Profile) : PendingCapabilityAction
     data object SaveProfileEdit : PendingCapabilityAction
     data object LoadChat : PendingCapabilityAction
 }
@@ -565,6 +569,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             is PendingCapabilityAction.ToggleRepost -> CosmoSkyCapability.LIKES_AND_REPOSTS
             is PendingCapabilityAction.DeletePost -> CosmoSkyCapability.DELETE_CONTENT
             is PendingCapabilityAction.ToggleFollow -> CosmoSkyCapability.FOLLOWS
+            is PendingCapabilityAction.StartDirectMessage -> CosmoSkyCapability.DIRECT_MESSAGES
             PendingCapabilityAction.SaveProfileEdit -> CosmoSkyCapability.PROFILE_EDITING
             PendingCapabilityAction.LoadChat -> CosmoSkyCapability.DIRECT_MESSAGES
         }
@@ -586,6 +591,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             is PendingCapabilityAction.ToggleRepost -> toggleRepostInternal(action.post)
             is PendingCapabilityAction.DeletePost -> deletePostInternal(action.post)
             is PendingCapabilityAction.ToggleFollow -> toggleFollowInternal(action.profile)
+            is PendingCapabilityAction.StartDirectMessage -> startDirectMessageInternal(action.profile)
             PendingCapabilityAction.SaveProfileEdit -> saveProfileEdit()
             PendingCapabilityAction.LoadChat -> refreshConvos()
         }
@@ -1562,6 +1568,62 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         toggleFollowInternal(profile)
     }
 
+    fun onStartDirectMessage(profile: Profile) {
+        val session = _uiState.value.session ?: return
+        if (profile.did == session.did) return
+        if (!session.hasCapability(CosmoSkyCapability.DIRECT_MESSAGES)) {
+            promptCapabilityUpgrade(
+                CosmoSkyCapability.DIRECT_MESSAGES,
+                PendingCapabilityAction.StartDirectMessage(profile),
+            )
+            return
+        }
+        startDirectMessageInternal(profile)
+    }
+
+    private fun startDirectMessageInternal(profile: Profile) {
+        val session = _uiState.value.session ?: return
+        viewModelScope.launch {
+            try {
+                val res = container.api.getConvoForMembers(listOf(session.did, profile.did))
+                openConvo(res.convo)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handleApiFailure(e) { msg -> _uiState.update { it.copy(errorMessage = msg) } }
+            }
+        }
+    }
+
+    fun onUpdateActivitySubscription(profile: Profile, post: Boolean, reply: Boolean) {
+        val session = _uiState.value.session ?: return
+        if (profile.did == session.did) return
+        viewModelScope.launch {
+            try {
+                val res = container.api.putActivitySubscription(
+                    subjectDid = profile.did,
+                    post = post,
+                    reply = reply,
+                )
+                val updatedSub = res.activitySubscription ?: ActivitySubscription(post = post, reply = reply)
+                val updatedProfile = profile.copy(
+                    viewer = (profile.viewer ?: ProfileViewer()).copy(activitySubscription = updatedSub),
+                )
+                patchActorFollowEverywhere(updatedProfile)
+                val msg = when {
+                    updatedSub.post && updatedSub.reply -> "Notifications turned on for posts and replies."
+                    updatedSub.post -> "Notifications turned on for new posts."
+                    else -> "Activity notifications turned off."
+                }
+                _uiState.update { it.copy(statusMessage = msg) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handleApiFailure(e) { msg -> _uiState.update { it.copy(errorMessage = msg) } }
+            }
+        }
+    }
+
     private fun toggleFollowInternal(profile: Profile) {
         val existingFollowUri = profile.viewer?.following
         updateExternalProfileState(profile.did) { it.copy(isFollowBusy = true) }
@@ -1597,6 +1659,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openEditProfile() {
         val profile = _uiState.value.currentUserProfile ?: _uiState.value.ownProfile.profile
+        val editableLinks = profile?.links.orEmpty().mapIndexed { index, link ->
+            EditableProfileLink(
+                localId = link.uri.ifBlank { "existing_$index" },
+                existingUri = link.uri.takeIf { it.isNotBlank() },
+                title = link.title.orEmpty(),
+                url = link.url,
+                existingIconUrl = link.safeIconUrl,
+            )
+        }
         _uiState.update {
             it.copy(
                 editProfile = EditProfileState(
@@ -1605,6 +1676,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     description = profile?.description.orEmpty(),
                     existingAvatarUrl = profile?.safeAvatarUrl,
                     existingBannerUrl = profile?.safeBannerUrl,
+                    links = editableLinks,
+                    originalLinkUris = editableLinks.mapNotNull { l -> l.existingUri }.toSet(),
                 ),
             )
         }
@@ -1620,6 +1693,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onEditProfileDescriptionChanged(value: String) {
         _uiState.update { it.copy(editProfile = it.editProfile.copy(description = value, error = null)) }
+    }
+
+    fun onEditProfileAddLink() {
+        _uiState.update { state ->
+            if (state.editProfile.links.size >= 10) return@update state
+            val newLink = EditableProfileLink(
+                localId = "new_${System.nanoTime()}",
+                existingUri = null,
+                title = "",
+                url = "",
+            )
+            state.copy(
+                editProfile = state.editProfile.copy(
+                    links = state.editProfile.links + newLink,
+                    error = null,
+                ),
+            )
+        }
+    }
+
+    fun onEditProfileUpdateLink(localId: String, title: String, url: String) {
+        _uiState.update { state ->
+            state.copy(
+                editProfile = state.editProfile.copy(
+                    links = state.editProfile.links.map {
+                        if (it.localId == localId) it.copy(title = title, url = url) else it
+                    },
+                    error = null,
+                ),
+            )
+        }
+    }
+
+    fun onEditProfileRemoveLink(localId: String) {
+        _uiState.update { state ->
+            state.copy(
+                editProfile = state.editProfile.copy(
+                    links = state.editProfile.links.filterNot { it.localId == localId },
+                    error = null,
+                ),
+            )
+        }
     }
 
     fun onEditProfilePickAvatar() {
@@ -1658,6 +1773,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
+        // Validate non-blank profile links before saving
+        val normalizedLinks = mutableListOf<Triple<String?, String, String>>()
+        for ((idx, link) in edit.links.withIndex()) {
+            val rawUrl = link.url.trim()
+            val rawTitle = link.title.trim()
+            if (rawUrl.isEmpty() && rawTitle.isEmpty()) continue
+            val candidateUrl = if (rawUrl.contains("://")) rawUrl else "https://$rawUrl"
+            val safeUrl = sanitizeWebUrl(candidateUrl)
+            if (safeUrl == null) {
+                _uiState.update {
+                    it.copy(
+                        editProfile = it.editProfile.copy(
+                            error = "Link ${idx + 1} must be a valid https:// or http:// URL.",
+                        ),
+                    )
+                }
+                return
+            }
+            val effectiveTitle = rawTitle.ifEmpty {
+                safeUrl.removePrefix("https://").removePrefix("http://").removePrefix("www.").substringBefore('/')
+            }
+            normalizedLinks.add(Triple(link.existingUri, safeUrl, effectiveTitle))
+        }
+
         viewModelScope.launch {
             _uiState.update { it.copy(editProfile = it.editProfile.copy(isSaving = true, error = null)) }
             try {
@@ -1675,6 +1814,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     newAvatarBlob = avatarBlob,
                     newBannerBlob = bannerBlob,
                 )
+
+                // Sync profile links (app.bsky.actor.link)
+                val existingByUri = (_uiState.value.currentUserProfile?.links ?: _uiState.value.ownProfile.profile?.links)
+                    .orEmpty()
+                    .associateBy { it.uri }
+                val keptUris = normalizedLinks.mapNotNull { it.first }.toSet()
+                val removedUris = edit.originalLinkUris - keptUris
+                for (removedUri in removedUris) {
+                    container.api.deleteRecordByUri(removedUri)
+                }
+                for ((existingUri, url, title) in normalizedLinks) {
+                    if (existingUri == null) {
+                        container.api.createProfileLink(url = url, title = title)
+                    } else {
+                        val prev = existingByUri[existingUri]
+                        if (prev == null || prev.url != url || prev.title.orEmpty() != title) {
+                            container.api.updateProfileLink(uri = existingUri, url = url, title = title)
+                        }
+                    }
+                }
+
                 val refreshed = runCatching { container.api.getProfile(session.did) }.getOrNull()
                 _uiState.update { state ->
                     state.copy(

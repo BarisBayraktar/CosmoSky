@@ -33,11 +33,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.NorthEast
+import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -49,7 +54,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -76,7 +83,6 @@ import dev.astrobaris.cosmosky.AppContainer
 import dev.astrobaris.cosmosky.data.AtProtoTextUtils
 import dev.astrobaris.cosmosky.data.FeedItem
 import dev.astrobaris.cosmosky.data.Profile
-import dev.astrobaris.cosmosky.data.extractProfileLinks
 import dev.astrobaris.cosmosky.ui.components.FeedPostRow
 import dev.astrobaris.cosmosky.ui.components.PostActionCallbacks
 import dev.astrobaris.cosmosky.ui.components.RichPostText
@@ -133,6 +139,8 @@ fun ProfileScreen(
     onShareProfile: (String) -> Unit,
     onCopyHandle: (String) -> Unit,
     onOpenSettings: () -> Unit,
+    onMessageUser: ((Profile) -> Unit)? = null,
+    onUpdateActivitySubscription: ((Profile, Boolean, Boolean) -> Unit)? = null,
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -140,6 +148,7 @@ fun ProfileScreen(
     val context = LocalContext.current
     val imageLoader = remember(context) { AppContainer.get(context).imageLoader }
     var showOverflowMenu by remember { mutableStateOf(false) }
+    var showActivitySubDialog by remember { mutableStateOf(false) }
 
     val tabs = remember(isOwnProfile) {
         if (isOwnProfile) {
@@ -149,8 +158,8 @@ fun ProfileScreen(
         }
     }
 
-    val profileLinks = remember(state.profile?.description) {
-        extractProfileLinks(state.profile?.description)
+    val profileLinks = remember(state.profile?.links) {
+        state.profile?.links.orEmpty().filter { it.safeUrl != null }
     }
 
     val shouldLoadMore by remember(state.cursor, state.isLoadingMore) {
@@ -163,6 +172,66 @@ fun ProfileScreen(
     }
     LaunchedEffect(shouldLoadMore) {
         if (shouldLoadMore) onLoadMore()
+    }
+
+    if (showActivitySubDialog && state.profile != null && onUpdateActivitySubscription != null) {
+        val targetProfile = state.profile
+        val existingSub = targetProfile.viewer?.activitySubscription
+        var notifyPosts by remember(targetProfile.did, existingSub) { mutableStateOf(existingSub?.post ?: true) }
+        var notifyReplies by remember(targetProfile.did, existingSub) { mutableStateOf(existingSub?.reply ?: false) }
+
+        AlertDialog(
+            onDismissRequest = { showActivitySubDialog = false },
+            title = { Text("Notifications for ${targetProfile.label}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = "Get notified when @${targetProfile.handle} shares new activity.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = extended.mutedText,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Posts", style = MaterialTheme.typography.bodyMedium)
+                        Switch(
+                            checked = notifyPosts,
+                            onCheckedChange = { enabled ->
+                                notifyPosts = enabled
+                                if (!enabled) notifyReplies = false
+                            },
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Replies", style = MaterialTheme.typography.bodyMedium)
+                        Switch(
+                            checked = notifyReplies,
+                            onCheckedChange = { enabled ->
+                                notifyReplies = enabled
+                                if (enabled) notifyPosts = true
+                            },
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showActivitySubDialog = false
+                        onUpdateActivitySubscription(targetProfile, notifyPosts, notifyReplies)
+                    },
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showActivitySubDialog = false }) { Text("Cancel") }
+            },
+        )
     }
 
     PullToRefreshBox(
@@ -289,6 +358,65 @@ fun ProfileScreen(
                                     }
                                 }
                             } else if (profile != null) {
+                                val allowSubs = profile.associated?.activitySubscription?.allowSubscriptions
+                                if (onUpdateActivitySubscription != null && allowSubs != "none") {
+                                    val isSubscribed = profile.viewer?.activitySubscription?.isSubscribed == true
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (isSubscribed) {
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceVariant
+                                        },
+                                        border = BorderStroke(0.5.dp, extended.quoteCardBorder),
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .testTag("profile_notif_bell_button")
+                                            .clickable { showActivitySubDialog = true },
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = if (isSubscribed) {
+                                                    Icons.Filled.NotificationsActive
+                                                } else {
+                                                    Icons.Outlined.NotificationsNone
+                                                },
+                                                contentDescription = if (isSubscribed) {
+                                                    "Manage post notifications"
+                                                } else {
+                                                    "Turn on post notifications"
+                                                },
+                                                tint = if (isSubscribed) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurface
+                                                },
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (onMessageUser != null) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                        border = BorderStroke(0.5.dp, extended.quoteCardBorder),
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .testTag("profile_dm_button")
+                                            .clickable { onMessageUser(profile) },
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Outlined.Chat,
+                                                contentDescription = "Message",
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                }
+
                                 val isFollowing = profile.viewer?.following != null
                                 if (isFollowing) {
                                     OutlinedButton(
@@ -313,20 +441,22 @@ fun ProfileScreen(
                                 }
                             }
 
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                border = BorderStroke(0.5.dp, extended.quoteCardBorder),
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clickable { onShareProfile(profileShareUrl) },
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Share,
-                                        contentDescription = "Share profile",
-                                        modifier = Modifier.size(18.dp),
-                                    )
+                            if (isOwnProfile) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    border = BorderStroke(0.5.dp, extended.quoteCardBorder),
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clickable { onShareProfile(profileShareUrl) },
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Share,
+                                            contentDescription = "Share profile",
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
                                 }
                             }
 
@@ -399,12 +529,32 @@ fun ProfileScreen(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("profile_display_name"),
                         )
-                        if (handleText != null) {
-                            Text(
-                                text = "@$handleText",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = extended.mutedText,
-                            )
+                        if (handleText != null || profile?.viewer?.followedBy != null) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                if (!isOwnProfile && profile?.viewer?.followedBy != null) {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                    ) {
+                                        Text(
+                                            text = "Follows you",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = extended.mutedText,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
+                                if (handleText != null) {
+                                    Text(
+                                        text = "@$handleText",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = extended.mutedText,
+                                    )
+                                }
+                            }
                         }
 
                         if (profile != null) {
@@ -433,20 +583,43 @@ fun ProfileScreen(
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     profileLinks.forEach { link ->
+                                        val targetUrl = link.safeUrl ?: return@forEach
                                         Surface(
                                             shape = RoundedCornerShape(18.dp),
                                             color = MaterialTheme.colorScheme.surfaceVariant,
                                             border = BorderStroke(0.5.dp, extended.quoteCardBorder),
-                                            modifier = Modifier.clickable { callbacks.onLinkClick(link.url) },
+                                            modifier = Modifier
+                                                .testTag("profile_link_chip")
+                                                .clickable { callbacks.onLinkClick(targetUrl) },
                                         ) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                             ) {
+                                                val iconUrl = link.safeIconUrl
+                                                if (iconUrl != null) {
+                                                    AsyncImage(
+                                                        model = ImageRequest.Builder(context).data(iconUrl).crossfade(true).build(),
+                                                        imageLoader = imageLoader,
+                                                        contentDescription = null,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier
+                                                            .size(16.dp)
+                                                            .clip(RoundedCornerShape(4.dp)),
+                                                    )
+                                                } else {
+                                                    Icon(
+                                                        imageVector = Icons.Outlined.Link,
+                                                        contentDescription = null,
+                                                        tint = extended.mutedText,
+                                                        modifier = Modifier.size(14.dp),
+                                                    )
+                                                }
                                                 Text(
-                                                    text = link.label,
+                                                    text = link.displayTitle,
                                                     style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Medium,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                 )

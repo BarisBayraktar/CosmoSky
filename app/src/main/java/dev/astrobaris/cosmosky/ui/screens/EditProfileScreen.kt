@@ -22,12 +22,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,12 +45,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import dev.astrobaris.cosmosky.AppContainer
 import dev.astrobaris.cosmosky.ui.components.UserAvatar
 import dev.astrobaris.cosmosky.ui.theme.LocalCosmoSkyColors
+
+data class EditableProfileLink(
+    val localId: String,
+    val existingUri: String? = null,
+    val title: String = "",
+    val url: String = "",
+    val existingIconUrl: String? = null,
+)
 
 data class EditProfileState(
     val isOpen: Boolean = false,
@@ -55,6 +70,8 @@ data class EditProfileState(
     val existingBannerUrl: String? = null,
     val newAvatarUri: Uri? = null,
     val newBannerUri: Uri? = null,
+    val links: List<EditableProfileLink> = emptyList(),
+    val originalLinkUris: Set<String> = emptySet(),
     val isSaving: Boolean = false,
     val error: String? = null,
 )
@@ -67,6 +84,9 @@ fun EditProfileScreen(
     onDescriptionChange: (String) -> Unit,
     onPickAvatar: () -> Unit,
     onPickBanner: () -> Unit,
+    onAddLink: () -> Unit = {},
+    onUpdateLink: (String, String, String) -> Unit = { _, _, _ -> },
+    onRemoveLink: (String) -> Unit = {},
     onSave: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -235,6 +255,110 @@ fun EditProfileScreen(
                         supportingText = { Text("${state.description.length}/256") },
                         modifier = Modifier.fillMaxWidth(),
                     )
+
+                    HorizontalDivider(thickness = 0.5.dp, color = extended.hairlineDivider)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Link,
+                                contentDescription = null,
+                                tint = extended.mutedText,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = "Links",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        Text(
+                            text = "${state.links.size}/10",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = extended.mutedText,
+                        )
+                    }
+
+                    state.links.forEachIndexed { index, link ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "Link ${index + 1}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = extended.mutedText,
+                                    )
+                                    IconButton(
+                                        onClick = { onRemoveLink(link.localId) },
+                                        enabled = !state.isSaving,
+                                        modifier = Modifier.size(28.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Delete,
+                                            contentDescription = "Remove link",
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                                OutlinedTextField(
+                                    value = link.title,
+                                    onValueChange = { if (it.length <= 64) onUpdateLink(link.localId, it, link.url) },
+                                    label = { Text("Title (e.g. Personal website)") },
+                                    singleLine = true,
+                                    enabled = !state.isSaving,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                OutlinedTextField(
+                                    value = link.url,
+                                    onValueChange = { onUpdateLink(link.localId, link.title, it) },
+                                    label = { Text("URL") },
+                                    placeholder = { Text("https://example.org") },
+                                    singleLine = true,
+                                    enabled = !state.isSaving,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
+
+                    if (state.links.size < 10) {
+                        OutlinedButton(
+                            onClick = onAddLink,
+                            enabled = !state.isSaving,
+                            shape = RoundedCornerShape(20.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("edit_profile_add_link_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.size(6.dp))
+                            Text("Add link")
+                        }
+                    }
+
                     Spacer(Modifier.height(8.dp))
                 }
             }

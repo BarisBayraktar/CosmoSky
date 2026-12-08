@@ -22,6 +22,7 @@ import dev.astrobaris.cosmosky.data.NotificationItem
 import dev.astrobaris.cosmosky.data.PostRecord
 import dev.astrobaris.cosmosky.data.PostView
 import dev.astrobaris.cosmosky.data.Profile
+import dev.astrobaris.cosmosky.data.ProfileLink
 import dev.astrobaris.cosmosky.data.StrongRef
 import dev.astrobaris.cosmosky.oauth.CosmoSkyCapability
 import dev.astrobaris.cosmosky.oauth.OAuthSession
@@ -31,6 +32,9 @@ import dev.astrobaris.cosmosky.ui.components.PostActionCallbacks
 import dev.astrobaris.cosmosky.ui.screens.ComposerImageAttachment
 import dev.astrobaris.cosmosky.ui.screens.ComposerScreen
 import dev.astrobaris.cosmosky.ui.screens.ComposerState
+import dev.astrobaris.cosmosky.ui.screens.EditProfileScreen
+import dev.astrobaris.cosmosky.ui.screens.EditProfileState
+import dev.astrobaris.cosmosky.ui.screens.EditableProfileLink
 import dev.astrobaris.cosmosky.ui.screens.NotificationsScreen
 import dev.astrobaris.cosmosky.ui.screens.ProfileScreen
 import dev.astrobaris.cosmosky.ui.screens.ProfileUiState
@@ -181,6 +185,12 @@ class CosmoSkyUiTest {
     fun profileScreenShowsFullHeaderLinksPinnedPostAndNeverShowsDidAsDisplayName() {
         val profileWithPinned = sampleAuthor.copy(
             pinnedPost = StrongRef(uri = samplePost.uri, cid = samplePost.cid),
+            links = listOf(
+                ProfileLink(
+                    title = "Personal website",
+                    url = "https://astrobaris.codeberg.page/",
+                ),
+            ),
         )
 
         composeRule.setContent {
@@ -209,10 +219,10 @@ class CosmoSkyUiTest {
         }
 
         composeRule.onNodeWithTag("profile_display_name").assertIsDisplayed()
-        composeRule.onNodeWithText("Gelecek Bilimde").assertIsDisplayed()
         composeRule.onNodeWithText("did:plc:baris").assertDoesNotExist()
         composeRule.onNodeWithText("Edit Profile").assertIsDisplayed()
-        composeRule.onNodeWithText("YouTube").assertIsDisplayed()
+        composeRule.onNodeWithText("Personal website").assertIsDisplayed()
+        composeRule.onNodeWithText("YouTube").assertDoesNotExist()
         composeRule.onNodeWithText("Videos").assertExists()
 
         // Scroll to first post item in the profile feed to verify Pinned badge and post content
@@ -499,5 +509,86 @@ class CosmoSkyUiTest {
 
         composeRule.onNodeWithTag("nav_profile").performClick()
         assertEquals(MainActivity.TAB_PROFILE, selectedTab)
+    }
+
+    @Test
+    fun externalProfileShowsDmAndNotificationBellActionsAndEditProfileSupportsLinks() {
+        var messagedDid: String? = null
+        var subscribedTriple: Triple<String, Boolean, Boolean>? = null
+
+        composeRule.setContent {
+            CosmoSkyTheme(darkThemeOverride = true) {
+                ProfileScreen(
+                    state = ProfileUiState(
+                        actor = sampleAuthor.did,
+                        fallbackHandle = sampleAuthor.handle,
+                        profile = sampleAuthor,
+                        posts = emptyList(),
+                    ),
+                    isOwnProfile = false,
+                    currentUserDid = "did:plc:me",
+                    listState = rememberLazyListState(),
+                    callbacks = emptyCallbacks(),
+                    onRefresh = {},
+                    onSelectSubTab = {},
+                    onLoadMore = {},
+                    onToggleFollow = {},
+                    onEditProfile = {},
+                    onShareProfile = {},
+                    onCopyHandle = {},
+                    onOpenSettings = {},
+                    onMessageUser = { messagedDid = it.did },
+                    onUpdateActivitySubscription = { p, post, reply ->
+                        subscribedTriple = Triple(p.did, post, reply)
+                    },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("profile_dm_button").assertIsDisplayed().performClick()
+        assertEquals(sampleAuthor.did, messagedDid)
+
+        composeRule.onNodeWithTag("profile_notif_bell_button").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Notifications for Gelecek Bilimde").assertIsDisplayed()
+        composeRule.onNodeWithText("Save").performClick()
+        assertEquals(Triple(sampleAuthor.did, true, false), subscribedTriple)
+    }
+
+    @Test
+    fun editProfileScreenRendersLinksAndAddLinkAction() {
+        var addLinkClicks = 0
+        composeRule.setContent {
+            CosmoSkyTheme(darkThemeOverride = true) {
+                EditProfileScreen(
+                    state = EditProfileState(
+                        isOpen = true,
+                        displayName = "Barış Bayraktar",
+                        description = "Astrophysics student",
+                        links = listOf(
+                            EditableProfileLink(
+                                localId = "l1",
+                                existingUri = "at://did:plc:baris/app.bsky.actor.link/1",
+                                title = "Personal website",
+                                url = "https://astrobaris.codeberg.page/",
+                            ),
+                        ),
+                    ),
+                    handle = "astrobaris.bsky.social",
+                    onDisplayNameChange = {},
+                    onDescriptionChange = {},
+                    onPickAvatar = {},
+                    onPickBanner = {},
+                    onAddLink = { addLinkClicks++ },
+                    onUpdateLink = { _, _, _ -> },
+                    onRemoveLink = {},
+                    onSave = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Personal website").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("edit_profile_add_link_button").performScrollTo().performClick()
+        assertEquals(1, addLinkClicks)
     }
 }

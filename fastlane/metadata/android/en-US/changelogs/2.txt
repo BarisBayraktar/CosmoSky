@@ -1,0 +1,6 @@
+v0.1.1-alpha:
+- Real ATProto profile links (app.bsky.actor.link) with icons/favicons on profiles
+- Add, edit, and remove up to 10 profile links in Edit Profile
+- External profile notification bell (activity subscriptions for posts/replies) and direct message button
+- "Follows you" badge on profiles
+- Pinned posts now appear at the top of profile Posts tabs (includePins=true)
