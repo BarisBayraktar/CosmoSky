@@ -1,6 +1,6 @@
 # CosmoSky
 
-[![Get it on Obtainium](assets/badge_obtainium.svg)](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22dev.astrobaris.cosmosky%22%2C%22url%22%3A%22https%3A%2F%2Fcodefloe.com%2FBarisBayraktar%2FCosmoSky%22%2C%22author%22%3A%22BarisBayraktar%22%2C%22name%22%3A%22CosmoSky%22%2C%22overrideSource%22%3A%22Codeberg%22%7D) [![Get it on Barış' F-Droid Repo](assets/badge_fdroid.svg)](https://barisbayraktar.codefloe.page/fdroid-repo/)
+[![Get it on Obtainium](assets/badge_obtainium.svg)](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22dev.astrobaris.cosmosky%22%2C%22url%22%3A%22https%3A%2F%2Fcodefloe.com%2FBarisBayraktar%2FCosmoSky%22%2C%22author%22%3A%22BarisBayraktar%22%2C%22name%22%3A%22CosmoSky%22%2C%22overrideSource%22%3A%22Codeberg%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Atrue%7D%22%7D) [![Get it on Barış' F-Droid Repo](assets/badge_fdroid.svg)](https://barisbayraktar.codefloe.page/fdroid-repo/)
 
 **Free/libre social networking for ATProto.**
 
@@ -13,7 +13,7 @@ CosmoSky is an independent, GPL-3.0-or-later Android client for ATProto/Bluesky,
 - **Barış' F-Droid Repo (F-Droid / Droid-ify / Neo Store):** [Setup page & QR code](https://barisbayraktar.codefloe.page/fdroid-repo/)
   - Repository URL: `https://barisbayraktar.codefloe.page/fdroid-repo/repo`
   - Repository SHA-256 Fingerprint: `C2:67:0C:2F:59:25:EA:99:7F:4C:24:81:1F:58:CD:C9:78:DE:7D:1E:4B:9E:23:10:40:08:4F:BC:64:91:FF:19`
-- **Obtainium:** Tap the *Get it on Obtainium* badge above to track CodeFloe releases directly.
+- **Obtainium:** Tap the *Get it on Obtainium* badge above to track CodeFloe releases directly (prereleases enabled for alpha builds).
 - **Direct APK:** Download the signed `.apk` from [CodeFloe Releases](https://codefloe.com/BarisBayraktar/CosmoSky/releases).
 
 Official CodeFloe releases are signed with the release certificate (`CN=Baris Bayraktar, O=CosmoSky`, RSA-4096):
