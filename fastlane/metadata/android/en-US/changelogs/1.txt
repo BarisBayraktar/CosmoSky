@@ -1,0 +1,5 @@
+Initial v0.1.0-alpha release:
+- Native ATProto OAuth 2.1 (PKCE S256, PAR, ES256 DPoP, progressive granular scopes)
+- Home feeds (Discover, Following, pinned custom feeds & lists), Search, Chat, Notifications, Profile & Composer
+- Optional FOSS UnifiedPush notifications + WorkManager background polling fallback
+- Zero Firebase, Google Play Services, trackers, or ads

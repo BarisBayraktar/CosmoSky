@@ -1,0 +1,15 @@
+CosmoSky is an independent, free/libre (GPL-3.0-or-later) Android client for ATProto and Bluesky, designed around native OAuth 2.1 security and Firebase-free notifications.
+
+Early Alpha Notice: CosmoSky 0.1.0-alpha is an early alpha release. Expect rough edges and breaking changes. Community review, security audits, and contributions are welcome.
+
+Key Features:
+- Native ATProto OAuth 2.1 (PKCE S256, PAR, Android Keystore ES256 DPoP with mandatory DPoP-Nonce, RFC 9207 iss validation, constant-time state, and strict fail-closed callback validation). CosmoSky never handles your password.
+- Progressive granular permissions: initial sign-in requests only read + notifications scopes; posting, media upload, likes/reposts, follows, profile editing, and direct messages are requested only when first used.
+- Firebase-free Android notifications via optional UnifiedPush (ntfy, Sunup, NextPush, etc.) with privacy-first wakeup polling plus WorkManager periodic polling fallback. A configured bridge learns only your ATProto DID and UnifiedPush endpoint; it never receives OAuth tokens, DPoP keys, posts, messages, or notification contents.
+- Encrypted token/session storage via DataStore + Android Keystore AES-256-GCM, allowBackup=false, usesCleartextTraffic=false, and zero Firebase/GMS/analytics/ads.
+- Material 3 UI with System / Cosmic Latte Light / CosmoSky Black Dark themes and optional Material You colors.
+
+AI Disclosure:
+This project started from genuine problems I personally encountered and wanted to solve and share with others. I am an astrophysics student with no prior Android app development experience, so CosmoSky was developed with substantial AI assistance under my direction, testing, review, and iteration.
+
+CosmoSky remains free/libre software: its source code is public, its use of AI assistance is openly disclosed, and community review and contributions are welcome.
