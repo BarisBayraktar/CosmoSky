@@ -1,0 +1,19 @@
+{
+  "client_id": "https://barisbayraktar.codefloe.page/cosmosky-oauth/client-metadata.json",
+  "client_name": "CosmoSky",
+  "client_uri": "https://barisbayraktar.codefloe.page/cosmosky-oauth/",
+  "redirect_uris": [
+    "page.codefloe.barisbayraktar:/callback"
+  ],
+  "scope": "atproto include:app.bsky.authViewAll?aud=did:web:api.bsky.app%23bsky_appview include:app.bsky.authManageNotifications?aud=did:web:api.bsky.app%23bsky_appview include:app.bsky.authCreatePosts?aud=did:web:api.bsky.app%23bsky_appview blob:*/* include:app.bsky.authDeleteContent repo:app.bsky.feed.like?action=create&action=delete repo:app.bsky.feed.repost?action=create&action=delete repo:app.bsky.graph.follow?action=create&action=delete include:app.bsky.authManageProfile include:chat.bsky.authFullChatClient?aud=did:web:api.bsky.chat%23bsky_chat",
+  "grant_types": [
+    "authorization_code",
+    "refresh_token"
+  ],
+  "response_types": [
+    "code"
+  ],
+  "application_type": "native",
+  "token_endpoint_auth_method": "none",
+  "dpop_bound_access_tokens": true
+}
