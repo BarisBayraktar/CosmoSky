@@ -7,7 +7,7 @@
 CosmoSky is an independent, GPL-3.0-or-later Android client for ATProto/Bluesky, with a FOSS-first notification design and no Firebase, analytics, ads, or proprietary SDKs.
 
 ## Version
-0.1.1-alpha (early alpha — expect rough edges and breaking changes)
+0.1.2-alpha (early alpha — expect rough edges and breaking changes)
 
 ## Installation & APK Verification
 - **Barış' F-Droid Repo (F-Droid / Droid-ify / Neo Store):** [Setup page & QR code](https://barisbayraktar.codefloe.page/fdroid-repo/)

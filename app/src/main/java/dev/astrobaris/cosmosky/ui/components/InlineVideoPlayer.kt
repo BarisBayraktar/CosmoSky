@@ -7,10 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -93,8 +91,11 @@ fun InlineVideoPlayer(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(max = 420.dp)
-            .aspectRatio(ratio)
+            .clampedAspectRatio(
+                ratio = ratio,
+                minHeight = 140.dp,
+                maxHeight = 420.dp,
+            )
             .clip(shape)
             .background(Color.Black)
             .border(0.5.dp, LocalCosmoSkyColors.current.quoteCardBorder, shape),

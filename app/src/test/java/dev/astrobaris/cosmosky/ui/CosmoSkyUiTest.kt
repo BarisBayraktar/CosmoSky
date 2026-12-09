@@ -1,7 +1,10 @@
 package dev.astrobaris.cosmosky.ui
 
 import android.net.Uri
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -12,6 +15,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import dev.astrobaris.cosmosky.CosmoSkyRootContent
 import dev.astrobaris.cosmosky.CosmoSkyUiState
 import dev.astrobaris.cosmosky.MainActivity
@@ -137,6 +142,7 @@ class CosmoSkyUiTest {
     }
 
     @Test
+    @Config(qualifiers = "w412dp-h915dp")
     fun imagePostCardStacksHeaderTextEmbedAndActionBarWithoutVerticalOverlap() {
         val portraitImagePost = samplePost.copy(
             uri = "at://did:plc:baris/app.bsky.feed.post/img1",
@@ -166,19 +172,68 @@ class CosmoSkyUiTest {
 
         composeRule.setContent {
             CosmoSkyTheme(darkThemeOverride = true) {
-                FeedPostRow(
-                    item = FeedItem(post = portraitImagePost),
-                    callbacks = emptyCallbacks(),
-                )
+                Box(modifier = Modifier.width(412.dp)) {
+                    FeedPostRow(
+                        item = FeedItem(post = portraitImagePost),
+                        callbacks = emptyCallbacks(),
+                    )
+                }
             }
         }
 
         val headerBounds = composeRule.onNodeWithTag("post_header_img1", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val embedBounds = composeRule.onNodeWithTag("post_embed_img1", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val altBadgeBounds = composeRule.onNodeWithText("ALT", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val actionsBounds = composeRule.onNodeWithTag("post_actions_img1", useUnmergedTree = true).getUnclippedBoundsInRoot()
 
         assertTrue("Embed top (${embedBounds.top}) must sit cleanly below header bottom (${headerBounds.bottom})", embedBounds.top >= headerBounds.bottom)
+        assertTrue("Embed height (${embedBounds.height}) must respect 380.dp cap", embedBounds.height <= 381.dp)
+        assertTrue("ALT badge bottom (${altBadgeBounds.bottom}) must stay inside embed bottom (${embedBounds.bottom})", altBadgeBounds.bottom <= embedBounds.bottom)
+        assertTrue("ALT badge bottom (${altBadgeBounds.bottom}) must sit cleanly above action bar top (${actionsBounds.top})", altBadgeBounds.bottom <= actionsBounds.top)
         assertTrue("Action bar top (${actionsBounds.top}) must sit cleanly below embed bottom (${embedBounds.bottom})", actionsBounds.top >= embedBounds.bottom)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun portraitVideoPostCardStacksHeaderEmbedAndActionBarWithoutVerticalOverlap() {
+        val portraitVideoPost = samplePost.copy(
+            uri = "at://did:plc:baris/app.bsky.feed.post/vid1",
+            embed = buildJsonObject {
+                put("\$type", "app.bsky.embed.video#view")
+                put("cid", "cid-vid1")
+                put("playlist", "https://video.bsky.app/watch/did:plc:baris/cid-vid1/playlist.m3u8")
+                put("thumbnail", "https://video.bsky.app/watch/did:plc:baris/cid-vid1/thumbnail.jpg")
+                put("alt", "Vertical rocket launch")
+                put(
+                    "aspectRatio",
+                    buildJsonObject {
+                        put("width", 720)
+                        put("height", 1280)
+                    },
+                )
+            },
+        )
+
+        composeRule.setContent {
+            CosmoSkyTheme(darkThemeOverride = true) {
+                Box(modifier = Modifier.width(412.dp)) {
+                    FeedPostRow(
+                        item = FeedItem(post = portraitVideoPost),
+                        callbacks = emptyCallbacks(),
+                    )
+                }
+            }
+        }
+
+        val headerBounds = composeRule.onNodeWithTag("post_header_vid1", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val embedBounds = composeRule.onNodeWithTag("post_embed_vid1", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val altBadgeBounds = composeRule.onNodeWithText("ALT", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val actionsBounds = composeRule.onNodeWithTag("post_actions_vid1", useUnmergedTree = true).getUnclippedBoundsInRoot()
+
+        assertTrue("Video embed top (${embedBounds.top}) must sit cleanly below header bottom (${headerBounds.bottom})", embedBounds.top >= headerBounds.bottom)
+        assertTrue("Video embed height (${embedBounds.height}) must respect 420.dp cap", embedBounds.height <= 421.dp)
+        assertTrue("Video ALT badge top (${altBadgeBounds.top}) must stay inside embed top (${embedBounds.top})", altBadgeBounds.top >= embedBounds.top)
+        assertTrue("Action bar top (${actionsBounds.top}) must sit cleanly below video embed bottom (${embedBounds.bottom})", actionsBounds.top >= embedBounds.bottom)
     }
 
     @Test

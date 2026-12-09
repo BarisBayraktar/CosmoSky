@@ -9,12 +9,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,11 +39,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidateMeasurement
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
@@ -186,8 +198,11 @@ private fun ImageGridEmbed(
                 onAltClick = { altDialogText = img.alt },
                 modifier = modifier
                     .fillMaxWidth()
-                    .heightIn(min = 140.dp, max = 380.dp)
-                    .aspectRatio(ratio)
+                    .clampedAspectRatio(
+                        ratio = ratio,
+                        minHeight = 140.dp,
+                        maxHeight = 380.dp,
+                    )
                     .clip(shape)
                     .border(0.5.dp, borderColor, shape),
             )
@@ -655,5 +670,105 @@ fun FullScreenImageViewer(
                 }
             }
         }
+    }
+}
+
+/**
+ * Sizes a full-width media container to [ratio] (width / height) while strictly clamping
+ * the resulting height to [[minHeight], [maxHeight]] before measuring the child.
+ *
+ * Unlike chaining `fillMaxWidth().heightIn(max = ...).aspectRatio(ratio)` — where Compose's
+ * `aspectRatio` falls back to ignoring `maxHeight` when `minWidth == maxWidth`, causing the
+ * child to overflow and overlap sibling elements such as the post action bar — this modifier
+ * always measures and lays out the child within the clamped bounds.
+ */
+internal fun Modifier.clampedAspectRatio(
+    ratio: Float,
+    minHeight: Dp = 0.dp,
+    maxHeight: Dp = Dp.Unspecified,
+): Modifier = this then ClampedAspectRatioElement(
+    ratio = ratio,
+    minHeight = minHeight,
+    maxHeight = maxHeight,
+)
+
+private data class ClampedAspectRatioElement(
+    val ratio: Float,
+    val minHeight: Dp,
+    val maxHeight: Dp,
+) : ModifierNodeElement<ClampedAspectRatioNode>() {
+    override fun create(): ClampedAspectRatioNode =
+        ClampedAspectRatioNode(ratio = ratio, minHeight = minHeight, maxHeight = maxHeight)
+
+    override fun update(node: ClampedAspectRatioNode) {
+        if (node.ratio != ratio || node.minHeight != minHeight || node.maxHeight != maxHeight) {
+            node.ratio = ratio
+            node.minHeight = minHeight
+            node.maxHeight = maxHeight
+            node.invalidateMeasurement()
+        }
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "clampedAspectRatio"
+        properties["ratio"] = ratio
+        properties["minHeight"] = minHeight
+        properties["maxHeight"] = maxHeight
+    }
+}
+
+private class ClampedAspectRatioNode(
+    var ratio: Float,
+    var minHeight: Dp,
+    var maxHeight: Dp,
+) : LayoutModifierNode, Modifier.Node() {
+
+    private fun Density.computeClampedHeight(width: Int, constraints: Constraints): Int {
+        val safeRatio = ratio.coerceAtLeast(0.01f)
+        val rawHeight = (width / safeRatio).roundToInt()
+        val maxHeightPx = if (maxHeight != Dp.Unspecified) {
+            minOf(constraints.maxHeight, maxHeight.roundToPx())
+        } else {
+            constraints.maxHeight
+        }
+        val boundedMax = maxHeightPx.coerceAtLeast(constraints.minHeight)
+        val minHeightPx = minHeight.roundToPx().coerceIn(constraints.minHeight, boundedMax)
+        val targetHeight = rawHeight.coerceIn(minHeightPx, boundedMax)
+        return constraints.constrainHeight(targetHeight)
+    }
+
+    override fun MeasureScope.measure(
+        measurable: Measurable,
+        constraints: Constraints,
+    ): MeasureResult {
+        val width = if (constraints.hasBoundedWidth) {
+            constraints.maxWidth
+        } else {
+            val intrinsic = measurable.maxIntrinsicWidth(constraints.maxHeight)
+            if (intrinsic == Constraints.Infinity) constraints.minWidth else constraints.constrainWidth(intrinsic)
+        }
+        val height = computeClampedHeight(width, constraints)
+        val placeable = measurable.measure(Constraints.fixed(width = width, height = height))
+        return layout(placeable.width, placeable.height) {
+            placeable.placeRelative(0, 0)
+        }
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(
+        measurable: IntrinsicMeasurable,
+        width: Int,
+    ): Int = if (width != Constraints.Infinity) {
+        computeClampedHeight(width, Constraints())
+    } else {
+        measurable.minIntrinsicHeight(width)
+    }
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(
+        measurable: IntrinsicMeasurable,
+        width: Int,
+    ): Int = if (width != Constraints.Infinity) {
+        computeClampedHeight(width, Constraints())
+    } else {
+        measurable.maxIntrinsicHeight(width)
     }
 }
